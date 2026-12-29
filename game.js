@@ -190,6 +190,10 @@
       y: station.y + cfg.shipOffset.y,
       vx: cfg.shipOffset.vx,
       vy: cfg.shipOffset.vy,
+      ax: 0,
+      ay: 0,
+      speed: Math.hypot(cfg.shipOffset.vx, cfg.shipOffset.vy),
+      moveAngle: Math.atan2(cfg.shipOffset.vy, cfg.shipOffset.vx),
       angle: cfg.shipOffset.angle,
       vAngle: 0,
       fuel: cfg.fuel,
@@ -341,11 +345,13 @@
     const sin = Math.sin(ship.angle);
 
     let thrusting = false;
+    ship.ax = 0;
+    ship.ay = 0;
 
     if (ship.fuel > 0) {
       if (keys.KeyW || keys.ArrowUp) {
-        ship.vx += cos * mainAccel * dt;
-        ship.vy += sin * mainAccel * dt;
+        ship.ax += cos * mainAccel;
+        ship.ay += sin * mainAccel;
         ship.fuel -= 4.2 * thrustScale * dt;
         thrusting = true;
         spawnParticle(
@@ -359,8 +365,8 @@
         );
       }
       if (keys.KeyS || keys.ArrowDown) {
-        ship.vx -= cos * rcsAccel * dt;
-        ship.vy -= sin * rcsAccel * dt;
+        ship.ax -= cos * rcsAccel;
+        ship.ay -= sin * rcsAccel;
         ship.fuel -= 2.4 * thrustScale * dt;
         thrusting = true;
         spawnParticle(
@@ -374,8 +380,8 @@
         );
       }
       if (keys.KeyQ) {
-        ship.vx += sin * rcsAccel * dt;
-        ship.vy -= cos * rcsAccel * dt;
+        ship.ax += sin * rcsAccel;
+        ship.ay -= cos * rcsAccel;
         ship.fuel -= 2.2 * thrustScale * dt;
         thrusting = true;
         spawnParticle(
@@ -389,8 +395,8 @@
         );
       }
       if (keys.KeyE) {
-        ship.vx -= sin * rcsAccel * dt;
-        ship.vy += cos * rcsAccel * dt;
+        ship.ax -= sin * rcsAccel;
+        ship.ay += cos * rcsAccel;
         ship.fuel -= 2.2 * thrustScale * dt;
         thrusting = true;
         spawnParticle(
@@ -447,14 +453,24 @@
       playTone(140 + Math.random() * 40, 0.04, "sawtooth", 0.012);
     }
 
-    // Gentle orbital drag & angular damping for smooth, responsive docking control
-    if (!keys.KeyW && !keys.ArrowUp && !keys.KeyS && !keys.ArrowDown && !keys.KeyQ && !keys.KeyE) {
-      const coastDamp = Math.max(0, 1 - 0.12 * dt);
+    // Integrate acceleration into horizontal & vertical velocity
+    ship.vx += ship.ax * dt;
+    ship.vy += ship.ay * dt;
+
+    // Realistic inertia with gradual deceleration when coasting
+    if (!thrusting) {
+      const coastDamp = Math.max(0, 1 - 0.04 * dt);
       ship.vx = station.vx + (ship.vx - station.vx) * coastDamp;
       ship.vy = station.vy + (ship.vy - station.vy) * coastDamp;
     }
     if (!keys.KeyA && !keys.ArrowLeft && !keys.KeyD && !keys.ArrowRight) {
       ship.vAngle *= Math.max(0, 1 - 1.6 * dt);
+    }
+
+    // Track total speed and movement direction
+    ship.speed = Math.hypot(ship.vx, ship.vy);
+    if (ship.speed > 0.01) {
+      ship.moveAngle = Math.atan2(ship.vy, ship.vx);
     }
 
     // Clamp max angular velocity for smooth rotation
