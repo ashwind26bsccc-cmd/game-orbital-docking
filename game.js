@@ -11,6 +11,8 @@
   const hudScore = document.getElementById("hud-score");
   const hudDist = document.getElementById("hud-dist");
   const hudSpeed = document.getElementById("hud-speed");
+  const hudShipAngle = document.getElementById("hud-ship-angle");
+  const hudTargetAngle = document.getElementById("hud-target-angle");
   const hudAngle = document.getElementById("hud-angle");
   const hudFuel = document.getElementById("hud-fuel");
   const hudHull = document.getElementById("hud-hull");
@@ -594,8 +596,12 @@
     }
 
     // Update HUD
+    const shipDeg = ((Math.round((ship.angle * 180) / Math.PI) % 360) + 360) % 360;
+    const targetDeg = ((Math.round((targetAngle * 180) / Math.PI) % 360) + 360) % 360;
     hudDist.textContent = `${dist.toFixed(1)} m`;
     hudSpeed.textContent = `${relSpeed.toFixed(1)} m/s`;
+    hudShipAngle.textContent = `${shipDeg}°`;
+    hudTargetAngle.textContent = `${targetDeg}°`;
     hudAngle.textContent = `${angleErrDeg.toFixed(1)}°`;
     hudFuel.textContent = `${Math.round(ship.fuel)}%`;
     hudHull.textContent = `${Math.round(ship.hull)}%`;
@@ -949,6 +955,34 @@
       ctx.lineTo(ship.x + relVx * 1.1, ship.y + relVy * 1.1);
       ctx.stroke();
     }
+
+    // Visual docking alignment ring & target heading marker around ship
+    const port = getStationDockPort();
+    const targetAngle = wrapAngle(Math.atan2(-port.ny, -port.nx));
+    const angleErrDeg = (Math.abs(wrapAngle(ship.angle - targetAngle)) * 180) / Math.PI;
+    const cfg = SECTORS[sectorIndex];
+    const aligned = angleErrDeg <= cfg.maxAngleDeg;
+
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.strokeStyle = aligned ? "rgba(56, 229, 141, 0.75)" : "rgba(255, 183, 3, 0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Target docking angle marker on the ring
+    ctx.rotate(targetAngle);
+    ctx.fillStyle = aligned ? "#38e58d" : "#ffb703";
+    ctx.beginPath();
+    ctx.moveTo(33, 0);
+    ctx.lineTo(25, -4);
+    ctx.lineTo(25, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawParticles() {
