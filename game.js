@@ -56,13 +56,14 @@
     },
     {
       name: "HELIOS FUEL DEPOT",
-      shipOffset: { x: -390, y: -180, angle: 0.9, vx: 12, vy: 8 },
-      station: { x: 0, y: 0, vx: 4, vy: -2, angle: Math.PI * 0.85, vAngle: 0.045 },
-      maxSpeed: 24,
-      maxAngleDeg: 10,
-      dockRange: 24,
+      shipOffset: { x: -410, y: -190, angle: 0.9, vx: 12, vy: 8 },
+      station: { x: 0, y: 0, vx: 4, vy: -2, angle: Math.PI * 0.85, vAngle: 0.05 },
+      maxSpeed: 20,
+      maxAngleDeg: 8,
+      dockRange: 19,
       fuel: 100,
-      debrisCount: 5,
+      debrisCount: 6,
+      shiftingPort: true,
     },
   ];
 
@@ -361,10 +362,15 @@
 
     const cfg = SECTORS[sectorIndex];
 
-    // Move station
+    // Move station & shifting docking platform in Level 2
     station.x += station.vx * dt;
     station.y += station.vy * dt;
     station.angle = wrapAngle(station.angle + station.vAngle * dt);
+    if (cfg.shiftingPort) {
+      station.portLocal.y = Math.sin(elapsedTime * 1.15) * 18;
+    } else {
+      station.portLocal.y = 0;
+    }
 
     // Move debris
     for (const d of debris) {
@@ -700,7 +706,8 @@
   function drawBackground() {
     const t = performance.now() * 0.001;
 
-    // Deep dark navy & black space backdrop
+    // Deep dark navy & black space backdrop (distinct palette for Level 2)
+    const isLevel2 = sectorIndex === 1;
     const grad = ctx.createRadialGradient(
       width * 0.52,
       height * 0.42,
@@ -709,18 +716,24 @@
       height * 0.5,
       Math.max(width, height) * 0.92
     );
-    grad.addColorStop(0, "#0f1c3f");
-    grad.addColorStop(0.45, "#090f24");
+    grad.addColorStop(0, isLevel2 ? "#2b103a" : "#0f1c3f");
+    grad.addColorStop(0.45, isLevel2 ? "#150924" : "#090f24");
     grad.addColorStop(1, "#020309");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Atmospheric purple, blue, and cyan nebula clouds
-    const nebulae = [
-      { x: width * 0.22 - camera.x * 0.02, y: height * 0.28 - camera.y * 0.02, r: 360, c1: "rgba(124, 58, 237, 0.20)", c2: "rgba(56, 189, 248, 0.0)" },
-      { x: width * 0.78 - camera.x * 0.015, y: height * 0.22 - camera.y * 0.015, r: 320, c1: "rgba(34, 211, 238, 0.16)", c2: "rgba(15, 23, 42, 0.0)" },
-      { x: width * 0.62 - camera.x * 0.025, y: height * 0.72 - camera.y * 0.025, r: 400, c1: "rgba(99, 102, 241, 0.18)", c2: "rgba(2, 6, 23, 0.0)" },
-    ];
+    // Atmospheric purple, blue, and cyan nebula clouds (crimson/amber/violet in Level 2)
+    const nebulae = isLevel2
+      ? [
+          { x: width * 0.24 - camera.x * 0.02, y: height * 0.30 - camera.y * 0.02, r: 370, c1: "rgba(244, 63, 94, 0.18)", c2: "rgba(15, 23, 42, 0.0)" },
+          { x: width * 0.76 - camera.x * 0.015, y: height * 0.25 - camera.y * 0.015, r: 330, c1: "rgba(245, 158, 11, 0.14)", c2: "rgba(15, 23, 42, 0.0)" },
+          { x: width * 0.58 - camera.x * 0.025, y: height * 0.74 - camera.y * 0.025, r: 410, c1: "rgba(139, 92, 246, 0.20)", c2: "rgba(2, 6, 23, 0.0)" },
+        ]
+      : [
+          { x: width * 0.22 - camera.x * 0.02, y: height * 0.28 - camera.y * 0.02, r: 360, c1: "rgba(124, 58, 237, 0.20)", c2: "rgba(56, 189, 248, 0.0)" },
+          { x: width * 0.78 - camera.x * 0.015, y: height * 0.22 - camera.y * 0.015, r: 320, c1: "rgba(34, 211, 238, 0.16)", c2: "rgba(15, 23, 42, 0.0)" },
+          { x: width * 0.62 - camera.x * 0.025, y: height * 0.72 - camera.y * 0.025, r: 400, c1: "rgba(99, 102, 241, 0.18)", c2: "rgba(2, 6, 23, 0.0)" },
+        ];
     for (const n of nebulae) {
       const ng = ctx.createRadialGradient(n.x, n.y, 10, n.x, n.y, n.r);
       ng.addColorStop(0, n.c1);
@@ -793,20 +806,23 @@
   }
 
   function drawStation() {
+    const isLevel2 = sectorIndex === 1;
+    const py = station.portLocal.y;
+
     ctx.save();
     ctx.translate(station.x, station.y);
     ctx.rotate(station.angle);
 
-    // Docking guide corridor (extends along +X)
-    const guideGrad = ctx.createLinearGradient(74, 0, 260, 0);
+    // Docking guide corridor (extends along +X from shifting port Y)
+    const guideGrad = ctx.createLinearGradient(74, py, 260, py);
     guideGrad.addColorStop(0, "rgba(56, 229, 141, 0.28)");
     guideGrad.addColorStop(1, "rgba(56, 229, 141, 0)");
     ctx.fillStyle = guideGrad;
     ctx.beginPath();
-    ctx.moveTo(74, -18);
-    ctx.lineTo(260, -48);
-    ctx.lineTo(260, 48);
-    ctx.lineTo(74, 18);
+    ctx.moveTo(74, py - (isLevel2 ? 14 : 18));
+    ctx.lineTo(260, py - (isLevel2 ? 36 : 48));
+    ctx.lineTo(260, py + (isLevel2 ? 36 : 48));
+    ctx.lineTo(74, py + (isLevel2 ? 14 : 18));
     ctx.closePath();
     ctx.fill();
 
@@ -814,10 +830,27 @@
     ctx.setLineDash([6, 6]);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(74, 0);
-    ctx.lineTo(230, 0);
+    ctx.moveTo(74, py);
+    ctx.lineTo(230, py);
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Level 2: auxiliary fuel pods & secondary docking structures
+    if (isLevel2) {
+      ctx.fillStyle = "#475569";
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-35, -82, 26, 22);
+      ctx.strokeRect(-35, -82, 26, 22);
+      ctx.fillRect(-35, 60, 26, 22);
+      ctx.strokeRect(-35, 60, 26, 22);
+
+      // Secondary locked docking arms
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(-68, -14, 16, 28);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-71, -10, 4, 20);
+    }
 
     // Solar panels
     ctx.fillStyle = "#163866";
@@ -863,18 +896,18 @@
     ctx.arc(-28, 0, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    // Docking collar (+X)
+    // Docking collar (+X, follows shifting platform Y)
     ctx.fillStyle = "#64748b";
-    ctx.fillRect(52, -16, 22, 32);
+    ctx.fillRect(52, py - 16, 22, 32);
     ctx.fillStyle = "#38e58d";
-    ctx.fillRect(71, -13, 5, 26);
+    ctx.fillRect(71, py - 13, 5, 26);
 
     // Blinking strobe beacons
     const blink = Math.floor(performance.now() / 450) % 2 === 0;
     ctx.fillStyle = blink ? "#38e58d" : "#155e44";
     ctx.beginPath();
-    ctx.arc(70, -18, 3.2, 0, Math.PI * 2);
-    ctx.arc(70, 18, 3.2, 0, Math.PI * 2);
+    ctx.arc(70, py - 18, 3.2, 0, Math.PI * 2);
+    ctx.arc(70, py + 18, 3.2, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = blink ? "#ff4d6d" : "#5c1a27";
