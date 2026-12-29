@@ -8,6 +8,7 @@
   const overlayStatus = document.getElementById("overlay-status");
 
   const hudSector = document.getElementById("hud-sector");
+  const hudScore = document.getElementById("hud-score");
   const hudDist = document.getElementById("hud-dist");
   const hudSpeed = document.getElementById("hud-speed");
   const hudAngle = document.getElementById("hud-angle");
@@ -35,7 +36,7 @@
   const btnRestart = document.getElementById("btn-restart");
   const btnMute = document.getElementById("btn-mute");
 
-  // Sectors configuration
+  // Two-level progression configuration
   const SECTORS = [
     {
       name: "LOW ORBIT RELAY",
@@ -55,17 +56,7 @@
       maxAngleDeg: 10,
       dockRange: 24,
       fuel: 100,
-      debrisCount: 4,
-    },
-    {
-      name: "DEEP ORBIT RING",
-      shipOffset: { x: 380, y: -220, angle: Math.PI + 0.6, vx: -10, vy: 12 },
-      station: { x: 0, y: 0, vx: -5, vy: 3, angle: -0.4, vAngle: -0.07 },
-      maxSpeed: 20,
-      maxAngleDeg: 9,
-      dockRange: 22,
-      fuel: 95,
-      debrisCount: 7,
+      debrisCount: 5,
     },
   ];
 
@@ -160,7 +151,18 @@
   const DOCK_HOLD_SECONDS = 1.15;
   let elapsedTime = 0;
   let hitCooldown = 0;
+  let totalScore = 0;
+  let levelScore = 0;
   let camera = { x: 0, y: 0 };
+
+  function computeLevelScore(relSpeed, angleErrDeg) {
+    const base = 1000;
+    const fuelBonus = Math.round(ship.fuel * 8);
+    const hullBonus = Math.round(ship.hull * 6);
+    const timeBonus = Math.max(0, Math.round(600 - elapsedTime * 10));
+    const precisionBonus = Math.max(0, Math.round((30 - relSpeed) * 15 + (15 - angleErrDeg) * 20));
+    return base + fuelBonus + hullBonus + timeBonus + precisionBonus;
+  }
 
   function wrapAngle(a) {
     while (a > Math.PI) a -= Math.PI * 2;
@@ -219,7 +221,8 @@
     camera.x = (ship.x + station.x) * 0.5;
     camera.y = (ship.y + station.y) * 0.5;
 
-    hudSector.textContent = `0${idx + 1}`;
+    hudSector.textContent = `${idx + 1} / ${SECTORS.length}`;
+    hudScore.textContent = totalScore.toLocaleString();
     overlayTitle.classList.add("hidden");
     overlayStatus.classList.add("hidden");
     hud.classList.remove("hidden");
@@ -260,20 +263,31 @@
   function showStatus(win, title, msg) {
     gameState = win ? "docked" : "failed";
     overlayStatus.classList.remove("hidden");
-    statusEyebrow.textContent = win ? `SECTOR 0${sectorIndex + 1} COMPLETE` : "MISSION FAILURE";
+    const isFinalWin = win && sectorIndex === SECTORS.length - 1;
+    statusEyebrow.textContent = isFinalWin
+      ? "MISSION ACCOMPLISHED"
+      : win
+        ? `LEVEL ${sectorIndex + 1} COMPLETE`
+        : "MISSION FAILURE";
     statusTitle.textContent = title;
     statusTitle.style.color = win ? "var(--ok)" : "var(--danger)";
     statusMsg.textContent = msg;
 
-    statusStats.innerHTML = `
-      <div>TIME<strong>${elapsedTime.toFixed(1)}s</strong></div>
-      <div>FUEL LEFT<strong>${Math.max(0, Math.round(ship.fuel))}%</strong></div>
-      <div>HULL<strong>${Math.max(0, Math.round(ship.hull))}%</strong></div>
-    `;
+    statusStats.innerHTML = win
+      ? `
+        <div>LEVEL SCORE<strong>+${levelScore.toLocaleString()}</strong></div>
+        <div>TOTAL SCORE<strong>${totalScore.toLocaleString()}</strong></div>
+        <div>TIME<strong>${elapsedTime.toFixed(1)}s</strong></div>
+      `
+      : `
+        <div>TOTAL SCORE<strong>${totalScore.toLocaleString()}</strong></div>
+        <div>TIME<strong>${elapsedTime.toFixed(1)}s</strong></div>
+        <div>HULL<strong>${Math.max(0, Math.round(ship.hull))}%</strong></div>
+      `;
 
     if (win && sectorIndex < SECTORS.length - 1) {
       btnNext.classList.remove("hidden");
-      btnNext.textContent = "NEXT SECTOR";
+      btnNext.textContent = "NEXT LEVEL";
     } else if (win) {
       btnNext.classList.remove("hidden");
       btnNext.textContent = "PLAY AGAIN";
@@ -488,10 +502,16 @@
       }
       if (dockTimer >= DOCK_HOLD_SECONDS) {
         playDockSuccess();
+        levelScore = computeLevelScore(relSpeed, angleErrDeg);
+        totalScore += levelScore;
+        hudScore.textContent = totalScore.toLocaleString();
+        const isFinalWin = sectorIndex === SECTORS.length - 1;
         showStatus(
           true,
-          "HARD DOCK CONFIRMED",
-          `Successfully docked with ${cfg.name}. Telemetry nominal.`
+          isFinalWin ? "ALL DOCKINGS COMPLETE" : "HARD DOCK CONFIRMED",
+          isFinalWin
+            ? `Victory! You safely docked with both orbital stations. Final Score: ${totalScore.toLocaleString()}.`
+            : `Successfully docked with ${cfg.name}. Proceed to Level 2.`
         );
       }
     } else {
@@ -838,6 +858,7 @@
   // Button listeners
   btnStart.addEventListener("click", () => {
     ensureAudio();
+    totalScore = 0;
     loadSector(0);
   });
 
@@ -856,6 +877,7 @@
     if (sectorIndex < SECTORS.length - 1) {
       loadSector(sectorIndex + 1);
     } else {
+      totalScore = 0;
       loadSector(0);
     }
   });
