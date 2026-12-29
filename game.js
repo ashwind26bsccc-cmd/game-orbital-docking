@@ -10,7 +10,10 @@
   const hudSector = document.getElementById("hud-sector");
   const hudScore = document.getElementById("hud-score");
   const hudDist = document.getElementById("hud-dist");
+  const hudShipVel = document.getElementById("hud-ship-vel");
+  const hudTargetVel = document.getElementById("hud-target-vel");
   const hudSpeed = document.getElementById("hud-speed");
+  const hudVelStatus = document.getElementById("hud-vel-status");
   const hudShipAngle = document.getElementById("hud-ship-angle");
   const hudTargetAngle = document.getElementById("hud-target-angle");
   const hudAngle = document.getElementById("hud-angle");
@@ -598,8 +601,24 @@
     // Update HUD
     const shipDeg = ((Math.round((ship.angle * 180) / Math.PI) % 360) + 360) % 360;
     const targetDeg = ((Math.round((targetAngle * 180) / Math.PI) % 360) + 360) % 360;
+    const targetVel = Math.hypot(portVx, portVy);
+
     hudDist.textContent = `${dist.toFixed(1)} m`;
+    hudShipVel.textContent = `${ship.speed.toFixed(1)} m/s`;
+    hudTargetVel.textContent = `${targetVel.toFixed(1)} m/s`;
     hudSpeed.textContent = `${relSpeed.toFixed(1)} m/s`;
+
+    if (speedOk) {
+      hudVelStatus.textContent = "MATCHED";
+      hudVelStatus.className = "vel-ok";
+    } else if (relSpeed <= cfg.maxSpeed * 1.6) {
+      hudVelStatus.textContent = "ADJUST";
+      hudVelStatus.className = "vel-warn";
+    } else {
+      hudVelStatus.textContent = "EXCESSIVE";
+      hudVelStatus.className = "vel-danger";
+    }
+
     hudShipAngle.textContent = `${shipDeg}°`;
     hudTargetAngle.textContent = `${targetDeg}°`;
     hudAngle.textContent = `${angleErrDeg.toFixed(1)}°`;
