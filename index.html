@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>G0694: Orbital Docking</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD Overlay -->
+    <div id="hud" class="hidden">
+      <div class="hud-top-left">
+        <div class="panel">
+          <div class="panel-title">G0694 // TELEMETRY</div>
+          <div class="stat-row"><span>SECTOR</span><span id="hud-sector">01</span></div>
+          <div class="stat-row"><span>DISTANCE</span><span id="hud-dist">0.0 m</span></div>
+          <div class="stat-row"><span>REL SPEED</span><span id="hud-speed">0.0 m/s</span></div>
+          <div class="stat-row"><span>ALIGN ERR</span><span id="hud-angle">0.0°</span></div>
+        </div>
+        <div class="panel checklist-panel">
+          <div class="panel-title">DOCKING LOCK</div>
+          <div class="check-item" id="chk-dist">● RANGE &lt; 18m</div>
+          <div class="check-item" id="chk-speed">● SPEED &lt; 28 m/s</div>
+          <div class="check-item" id="chk-angle">● ANGLE &lt; 12°</div>
+          <div class="progress-bar"><div id="dock-progress"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="panel">
+          <div class="panel-title">SHIP SYSTEMS</div>
+          <div class="meter-row">
+            <span>FUEL</span>
+            <div class="meter"><div id="fuel-bar" class="meter-fill fuel"></div></div>
+            <span id="hud-fuel">100%</span>
+          </div>
+          <div class="meter-row">
+            <span>HULL</span>
+            <div class="meter"><div id="hull-bar" class="meter-fill hull"></div></div>
+            <span id="hud-hull">100%</span>
+          </div>
+          <div class="mode-badges">
+            <span id="badge-fine" class="badge">FINE [SHIFT]</span>
+            <span id="badge-sas" class="badge">SAS [SPACE]</span>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <button id="btn-mute" title="Toggle Audio">SFX: ON</button>
+          <button id="btn-restart" title="Restart Sector">RESTART [R]</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <span><kbd>W</kbd>/<kbd>S</kbd> THRUST</span>
+        <span><kbd>A</kbd>/<kbd>D</kbd> ROTATE</span>
+        <span><kbd>Q</kbd>/<kbd>E</kbd> STRAFE</span>
+        <span><kbd>SHIFT</kbd> FINE</span>
+        <span><kbd>SPACE</kbd> SAS DAMP</span>
+        <span><kbd>R</kbd> RESET</span>
+      </div>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="overlay-title" class="overlay">
+      <div class="modal">
+        <div class="eyebrow">ORBITAL RENDEZVOUS SIMULATION</div>
+        <h1>G0694: <span>Orbital Docking</span></h1>
+        <p class="subtitle">
+          Pilot your command capsule into the station's docking corridor. Match position,
+          velocity, and heading to achieve soft capture and hard dock.
+        </p>
+        <div class="controls-grid">
+          <div><kbd>W</kbd> / <kbd>↑</kbd> Main Engine</div>
+          <div><kbd>S</kbd> / <kbd>↓</kbd> Retro Engine</div>
+          <div><kbd>A</kbd> / <kbd>D</kbd> Rotate RCS</div>
+          <div><kbd>Q</kbd> / <kbd>E</kbd> Lateral RCS</div>
+          <div><kbd>SHIFT</kbd> Fine Control</div>
+          <div><kbd>SPACE</kbd> SAS Dampener</div>
+        </div>
+        <button id="btn-start" class="primary-btn">LAUNCH MISSION</button>
+      </div>
+    </div>
+
+    <!-- End / Sector Clear Screen -->
+    <div id="overlay-status" class="overlay hidden">
+      <div class="modal">
+        <div id="status-eyebrow" class="eyebrow">MISSION UPDATE</div>
+        <h2 id="status-title">DOCKING COMPLETE</h2>
+        <p id="status-msg" class="subtitle"></p>
+        <div id="status-stats" class="status-stats"></div>
+        <div class="btn-row">
+          <button id="btn-next" class="primary-btn">NEXT SECTOR</button>
+          <button id="btn-retry" class="secondary-btn">RETRY SECTOR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

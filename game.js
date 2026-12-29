@@ -1,0 +1,867 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI elements
+  const hud = document.getElementById("hud");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayStatus = document.getElementById("overlay-status");
+
+  const hudSector = document.getElementById("hud-sector");
+  const hudDist = document.getElementById("hud-dist");
+  const hudSpeed = document.getElementById("hud-speed");
+  const hudAngle = document.getElementById("hud-angle");
+  const hudFuel = document.getElementById("hud-fuel");
+  const hudHull = document.getElementById("hud-hull");
+  const fuelBar = document.getElementById("fuel-bar");
+  const hullBar = document.getElementById("hull-bar");
+
+  const chkDist = document.getElementById("chk-dist");
+  const chkSpeed = document.getElementById("chk-speed");
+  const chkAngle = document.getElementById("chk-angle");
+  const dockProgressEl = document.getElementById("dock-progress");
+
+  const badgeFine = document.getElementById("badge-fine");
+  const badgeSas = document.getElementById("badge-sas");
+
+  const statusEyebrow = document.getElementById("status-eyebrow");
+  const statusTitle = document.getElementById("status-title");
+  const statusMsg = document.getElementById("status-msg");
+  const statusStats = document.getElementById("status-stats");
+
+  const btnStart = document.getElementById("btn-start");
+  const btnNext = document.getElementById("btn-next");
+  const btnRetry = document.getElementById("btn-retry");
+  const btnRestart = document.getElementById("btn-restart");
+  const btnMute = document.getElementById("btn-mute");
+
+  // Sectors configuration
+  const SECTORS = [
+    {
+      name: "LOW ORBIT RELAY",
+      shipOffset: { x: -340, y: 120, angle: -0.35, vx: 6, vy: -2 },
+      station: { x: 0, y: 0, vx: 0, vy: 0, angle: Math.PI, vAngle: 0 },
+      maxSpeed: 28,
+      maxAngleDeg: 12,
+      dockRange: 26,
+      fuel: 100,
+      debrisCount: 0,
+    },
+    {
+      name: "HELIOS FUEL DEPOT",
+      shipOffset: { x: -390, y: -180, angle: 0.9, vx: 12, vy: 8 },
+      station: { x: 0, y: 0, vx: 4, vy: -2, angle: Math.PI * 0.85, vAngle: 0.045 },
+      maxSpeed: 24,
+      maxAngleDeg: 10,
+      dockRange: 24,
+      fuel: 100,
+      debrisCount: 4,
+    },
+    {
+      name: "DEEP ORBIT RING",
+      shipOffset: { x: 380, y: -220, angle: Math.PI + 0.6, vx: -10, vy: 12 },
+      station: { x: 0, y: 0, vx: -5, vy: 3, angle: -0.4, vAngle: -0.07 },
+      maxSpeed: 20,
+      maxAngleDeg: 9,
+      dockRange: 22,
+      fuel: 95,
+      debrisCount: 7,
+    },
+  ];
+
+  // Audio synthesizer
+  let audioCtx = null;
+  let muted = false;
+  let lastBeepTime = 0;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, duration, type = "sine", gainVal = 0.06, slideTo = null) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo !== null) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    }
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playImpact(intensity = 1) {
+    playTone(110 * Math.max(0.6, intensity), 0.28, "sawtooth", Math.min(0.16, 0.08 * intensity), 35);
+  }
+
+  function playDockSuccess() {
+    playTone(523.25, 0.16, "triangle", 0.09);
+    setTimeout(() => playTone(659.25, 0.16, "triangle", 0.09), 110);
+    setTimeout(() => playTone(783.99, 0.35, "triangle", 0.1), 220);
+  }
+
+  // Resize canvas
+  let width = 1280;
+  let height = 720;
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * window.devicePixelRatio;
+    canvas.height = height * window.devicePixelRatio;
+    ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // Background stars (parallax layers)
+  const stars = Array.from({ length: 220 }, () => ({
+    x: (Math.random() - 0.5) * 2600,
+    y: (Math.random() - 0.5) * 2600,
+    size: Math.random() * 1.8 + 0.5,
+    alpha: Math.random() * 0.65 + 0.25,
+    depth: Math.random() * 0.45 + 0.1,
+  }));
+
+  // Input state
+  const keys = {};
+  window.addEventListener("keydown", (e) => {
+    keys[e.code] = true;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (e.code === "KeyR" && (gameState === "playing" || gameState === "failed")) {
+      loadSector(sectorIndex);
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    keys[e.code] = false;
+  });
+
+  // Game state
+  let gameState = "title"; // title, playing, docked, failed
+  let sectorIndex = 0;
+  let ship = null;
+  let station = null;
+  let debris = [];
+  let particles = [];
+  let dockTimer = 0;
+  const DOCK_HOLD_SECONDS = 1.15;
+  let elapsedTime = 0;
+  let hitCooldown = 0;
+  let camera = { x: 0, y: 0 };
+
+  function wrapAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function loadSector(idx) {
+    sectorIndex = idx;
+    const cfg = SECTORS[idx];
+
+    station = {
+      x: cfg.station.x,
+      y: cfg.station.y,
+      vx: cfg.station.vx,
+      vy: cfg.station.vy,
+      angle: cfg.station.angle,
+      vAngle: cfg.station.vAngle,
+      portLocal: { x: 74, y: 0 }, // docking port offset on station local +X axis
+      radius: 56,
+    };
+
+    ship = {
+      x: station.x + cfg.shipOffset.x,
+      y: station.y + cfg.shipOffset.y,
+      vx: cfg.shipOffset.vx,
+      vy: cfg.shipOffset.vy,
+      angle: cfg.shipOffset.angle,
+      vAngle: 0,
+      fuel: cfg.fuel,
+      hull: 100,
+      radius: 16,
+      noseOffset: 18,
+    };
+
+    debris = [];
+    for (let i = 0; i < cfg.debrisCount; i++) {
+      const dist = 175 + Math.random() * 210;
+      const a = (Math.PI * 2 * i) / cfg.debrisCount + (Math.random() - 0.5) * 0.4;
+      debris.push({
+        x: station.x + Math.cos(a) * dist,
+        y: station.y + Math.sin(a) * dist,
+        vx: (Math.random() - 0.5) * 8,
+        vy: (Math.random() - 0.5) * 8,
+        radius: 10 + Math.random() * 14,
+        angle: Math.random() * Math.PI * 2,
+        vAngle: (Math.random() - 0.5) * 0.8,
+        verts: Array.from({ length: 7 }, () => 0.75 + Math.random() * 0.4),
+      });
+    }
+
+    particles = [];
+    dockTimer = 0;
+    elapsedTime = 0;
+    hitCooldown = 0;
+    camera.x = (ship.x + station.x) * 0.5;
+    camera.y = (ship.y + station.y) * 0.5;
+
+    hudSector.textContent = `0${idx + 1}`;
+    overlayTitle.classList.add("hidden");
+    overlayStatus.classList.add("hidden");
+    hud.classList.remove("hidden");
+    gameState = "playing";
+  }
+
+  function spawnParticle(x, y, vx, vy, color, life, size) {
+    particles.push({ x, y, vx, vy, color, life, maxLife: life, size });
+  }
+
+  function spawnExplosion(x, y, count = 30) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 30 + Math.random() * 160;
+      spawnParticle(
+        x,
+        y,
+        Math.cos(a) * sp,
+        Math.sin(a) * sp,
+        i % 3 === 0 ? "#ffb703" : "#ff4d6d",
+        0.5 + Math.random() * 0.6,
+        2 + Math.random() * 3.5
+      );
+    }
+  }
+
+  function getStationDockPort() {
+    const c = Math.cos(station.angle);
+    const s = Math.sin(station.angle);
+    const px = station.x + station.portLocal.x * c - station.portLocal.y * s;
+    const py = station.y + station.portLocal.x * s + station.portLocal.y * c;
+    // Port outward normal direction
+    const nx = c;
+    const ny = s;
+    return { x: px, y: py, nx, ny };
+  }
+
+  function showStatus(win, title, msg) {
+    gameState = win ? "docked" : "failed";
+    overlayStatus.classList.remove("hidden");
+    statusEyebrow.textContent = win ? `SECTOR 0${sectorIndex + 1} COMPLETE` : "MISSION FAILURE";
+    statusTitle.textContent = title;
+    statusTitle.style.color = win ? "var(--ok)" : "var(--danger)";
+    statusMsg.textContent = msg;
+
+    statusStats.innerHTML = `
+      <div>TIME<strong>${elapsedTime.toFixed(1)}s</strong></div>
+      <div>FUEL LEFT<strong>${Math.max(0, Math.round(ship.fuel))}%</strong></div>
+      <div>HULL<strong>${Math.max(0, Math.round(ship.hull))}%</strong></div>
+    `;
+
+    if (win && sectorIndex < SECTORS.length - 1) {
+      btnNext.classList.remove("hidden");
+      btnNext.textContent = "NEXT SECTOR";
+    } else if (win) {
+      btnNext.classList.remove("hidden");
+      btnNext.textContent = "PLAY AGAIN";
+    } else {
+      btnNext.classList.add("hidden");
+    }
+  }
+
+  // Update simulation
+  function update(dt) {
+    if (gameState !== "playing") {
+      // still fade particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+      return;
+    }
+
+    elapsedTime += dt;
+    if (hitCooldown > 0) hitCooldown -= dt;
+
+    const cfg = SECTORS[sectorIndex];
+
+    // Move station
+    station.x += station.vx * dt;
+    station.y += station.vy * dt;
+    station.angle = wrapAngle(station.angle + station.vAngle * dt);
+
+    // Move debris
+    for (const d of debris) {
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.angle += d.vAngle * dt;
+    }
+
+    // Controls
+    const fineMode = !!(keys.ShiftLeft || keys.ShiftRight);
+    const sasMode = !!keys.Space;
+    badgeFine.classList.toggle("active", fineMode);
+    badgeSas.classList.toggle("active", sasMode);
+
+    const thrustScale = fineMode ? 0.4 : 1.0;
+    const mainAccel = 115 * thrustScale;
+    const rcsAccel = 65 * thrustScale;
+    const rotAccel = 2.6 * thrustScale;
+    const cos = Math.cos(ship.angle);
+    const sin = Math.sin(ship.angle);
+
+    let thrusting = false;
+
+    if (ship.fuel > 0) {
+      if (keys.KeyW || keys.ArrowUp) {
+        ship.vx += cos * mainAccel * dt;
+        ship.vy += sin * mainAccel * dt;
+        ship.fuel -= 4.2 * thrustScale * dt;
+        thrusting = true;
+        spawnParticle(
+          ship.x - cos * 18,
+          ship.y - sin * 18,
+          ship.vx - cos * 130 + (Math.random() - 0.5) * 28,
+          ship.vy - sin * 130 + (Math.random() - 0.5) * 28,
+          fineMode ? "#4cc9f0" : "#ffb703",
+          0.24,
+          fineMode ? 2.5 : 4.2
+        );
+      }
+      if (keys.KeyS || keys.ArrowDown) {
+        ship.vx -= cos * rcsAccel * dt;
+        ship.vy -= sin * rcsAccel * dt;
+        ship.fuel -= 2.4 * thrustScale * dt;
+        thrusting = true;
+        spawnParticle(
+          ship.x + cos * 16,
+          ship.y + sin * 16,
+          ship.vx + cos * 90 + (Math.random() - 0.5) * 22,
+          ship.vy + sin * 90 + (Math.random() - 0.5) * 22,
+          "#90e0ef",
+          0.18,
+          2.2
+        );
+      }
+      if (keys.KeyQ) {
+        ship.vx += sin * rcsAccel * dt;
+        ship.vy -= cos * rcsAccel * dt;
+        ship.fuel -= 2.2 * thrustScale * dt;
+        thrusting = true;
+        spawnParticle(
+          ship.x - sin * 14,
+          ship.y + cos * 14,
+          ship.vx - sin * 80,
+          ship.vy + cos * 80,
+          "#caf0f8",
+          0.16,
+          2
+        );
+      }
+      if (keys.KeyE) {
+        ship.vx -= sin * rcsAccel * dt;
+        ship.vy += cos * rcsAccel * dt;
+        ship.fuel -= 2.2 * thrustScale * dt;
+        thrusting = true;
+        spawnParticle(
+          ship.x + sin * 14,
+          ship.y - cos * 14,
+          ship.vx + sin * 80,
+          ship.vy - cos * 80,
+          "#caf0f8",
+          0.16,
+          2
+        );
+      }
+      if (keys.KeyA || keys.ArrowLeft) {
+        ship.vAngle -= rotAccel * dt;
+        ship.fuel -= 1.2 * thrustScale * dt;
+        spawnParticle(
+          ship.x + cos * 10 - sin * 12,
+          ship.y + sin * 10 + cos * 12,
+          ship.vx - sin * 55,
+          ship.vy + cos * 55,
+          "#e0fbfc",
+          0.12,
+          1.8
+        );
+      }
+      if (keys.KeyD || keys.ArrowRight) {
+        ship.vAngle += rotAccel * dt;
+        ship.fuel -= 1.2 * thrustScale * dt;
+        spawnParticle(
+          ship.x + cos * 10 + sin * 12,
+          ship.y + sin * 10 - cos * 12,
+          ship.vx + sin * 55,
+          ship.vy - cos * 55,
+          "#e0fbfc",
+          0.12,
+          1.8
+        );
+      }
+      // SAS dampener (gently kills angular velocity and matches station velocity)
+      if (sasMode) {
+        ship.vAngle *= Math.max(0, 1 - 4.2 * dt);
+        const dvx = station.vx - ship.vx;
+        const dvy = station.vy - ship.vy;
+        const damp = Math.min(1, 1.8 * dt);
+        ship.vx += dvx * damp * 0.45;
+        ship.vy += dvy * damp * 0.45;
+        ship.fuel -= 1.6 * dt;
+      }
+    }
+
+    if (ship.fuel < 0) ship.fuel = 0;
+
+    if (thrusting && !muted && audioCtx && Math.random() < 0.25) {
+      playTone(140 + Math.random() * 40, 0.04, "sawtooth", 0.012);
+    }
+
+    // Integrate ship
+    ship.x += ship.vx * dt;
+    ship.y += ship.vy * dt;
+    ship.angle = wrapAngle(ship.angle + ship.vAngle * dt);
+
+    // Smooth camera tracking biased between ship and station
+    const targetX = ship.x * 0.72 + station.x * 0.28;
+    const targetY = ship.y * 0.72 + station.y * 0.28;
+    camera.x += (targetX - camera.x) * Math.min(1, 5 * dt);
+    camera.y += (targetY - camera.y) * Math.min(1, 5 * dt);
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Docking telemetry
+    const port = getStationDockPort();
+    const noseX = ship.x + cos * ship.noseOffset;
+    const noseY = ship.y + sin * ship.noseOffset;
+    const dx = port.x - noseX;
+    const dy = port.y - noseY;
+    const dist = Math.hypot(dx, dy);
+
+    // Port linear velocity including station rotation
+    const rx = port.x - station.x;
+    const ry = port.y - station.y;
+    const portVx = station.vx - station.vAngle * ry;
+    const portVy = station.vy + station.vAngle * rx;
+
+    const relVx = ship.vx - portVx;
+    const relVy = ship.vy - portVy;
+    const relSpeed = Math.hypot(relVx, relVy);
+
+    // Ship nose must point directly opposite to port outward normal
+    const targetAngle = wrapAngle(Math.atan2(-port.ny, -port.nx));
+    const angleErrRad = Math.abs(wrapAngle(ship.angle - targetAngle));
+    const angleErrDeg = (angleErrRad * 180) / Math.PI;
+
+    const distOk = dist <= cfg.dockRange;
+    const speedOk = relSpeed <= cfg.maxSpeed;
+    const angleOk = angleErrDeg <= cfg.maxAngleDeg;
+
+    if (distOk && speedOk && angleOk) {
+      dockTimer += dt;
+      if (performance.now() - lastBeepTime > 260) {
+        playTone(620 + dockTimer * 260, 0.06, "sine", 0.045);
+        lastBeepTime = performance.now();
+      }
+      if (dockTimer >= DOCK_HOLD_SECONDS) {
+        playDockSuccess();
+        showStatus(
+          true,
+          "HARD DOCK CONFIRMED",
+          `Successfully docked with ${cfg.name}. Telemetry nominal.`
+        );
+      }
+    } else {
+      dockTimer = Math.max(0, dockTimer - dt * 1.4);
+    }
+
+    // Collision with station main hull
+    const sDist = Math.hypot(ship.x - station.x, ship.y - station.y);
+    const minStationDist = ship.radius + station.radius;
+    if (sDist < minStationDist && hitCooldown <= 0) {
+      const impact = Math.hypot(ship.vx - station.vx, ship.vy - station.vy);
+      if (impact > 18) {
+        const dmg = Math.min(100, impact * 0.9);
+        ship.hull -= dmg;
+        playImpact(impact / 25);
+        spawnExplosion((ship.x + station.x) * 0.5, (ship.y + station.y) * 0.5, 16);
+      }
+      const nx = (ship.x - station.x) / (sDist || 1);
+      const ny = (ship.y - station.y) / (sDist || 1);
+      ship.x = station.x + nx * (minStationDist + 1);
+      ship.y = station.y + ny * (minStationDist + 1);
+      ship.vx = station.vx + nx * Math.max(12, impact * 0.45);
+      ship.vy = station.vy + ny * Math.max(12, impact * 0.45);
+      hitCooldown = 0.25;
+    }
+
+    // Collision with debris
+    for (const d of debris) {
+      const dDist = Math.hypot(ship.x - d.x, ship.y - d.y);
+      if (dDist < ship.radius + d.radius && hitCooldown <= 0) {
+        const impact = Math.hypot(ship.vx - d.vx, ship.vy - d.vy);
+        ship.hull -= Math.max(12, impact * 0.85);
+        playImpact(impact / 20);
+        spawnExplosion(ship.x, ship.y, 14);
+        const nx = (ship.x - d.x) / (dDist || 1);
+        const ny = (ship.y - d.y) / (dDist || 1);
+        ship.vx = d.vx + nx * 24;
+        ship.vy = d.vy + ny * 24;
+        hitCooldown = 0.3;
+      }
+    }
+
+    // Check failure
+    if (ship.hull <= 0) {
+      ship.hull = 0;
+      spawnExplosion(ship.x, ship.y, 45);
+      showStatus(false, "HULL BREACHED", "Excessive impact velocity destroyed the command module.");
+    } else if (dist > 1400) {
+      showStatus(false, "SIGNAL LOST", "Spacecraft drifted outside orbital rendezvous corridor.");
+    }
+
+    // Update HUD
+    hudDist.textContent = `${dist.toFixed(1)} m`;
+    hudSpeed.textContent = `${relSpeed.toFixed(1)} m/s`;
+    hudAngle.textContent = `${angleErrDeg.toFixed(1)}°`;
+    hudFuel.textContent = `${Math.round(ship.fuel)}%`;
+    hudHull.textContent = `${Math.round(ship.hull)}%`;
+    fuelBar.style.width = `${ship.fuel}%`;
+    hullBar.style.width = `${ship.hull}%`;
+
+    chkDist.textContent = `${distOk ? "✔" : "●"} RANGE < ${cfg.dockRange}m`;
+    chkDist.className = `check-item ${distOk ? "ok" : ""}`;
+    chkSpeed.textContent = `${speedOk ? "✔" : "●"} SPEED < ${cfg.maxSpeed} m/s`;
+    chkSpeed.className = `check-item ${speedOk ? "ok" : relSpeed < cfg.maxSpeed * 1.6 ? "warn" : ""}`;
+    chkAngle.textContent = `${angleOk ? "✔" : "●"} ANGLE < ${cfg.maxAngleDeg}°`;
+    chkAngle.className = `check-item ${angleOk ? "ok" : angleErrDeg < cfg.maxAngleDeg * 2 ? "warn" : ""}`;
+    dockProgressEl.style.width = `${Math.min(100, (dockTimer / DOCK_HOLD_SECONDS) * 100)}%`;
+  }
+
+  // Rendering
+  function drawBackground() {
+    const grad = ctx.createRadialGradient(
+      width * 0.65,
+      height * 0.25,
+      60,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.9
+    );
+    grad.addColorStop(0, "#0b1a33");
+    grad.addColorStop(0.55, "#060b18");
+    grad.addColorStop(1, "#02040a");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle distant planet arc
+    const px = width * 0.86 - camera.x * 0.03;
+    const py = height * 0.92 - camera.y * 0.03;
+    const pr = Math.min(width, height) * 0.42;
+    const pGrad = ctx.createRadialGradient(px - pr * 0.3, py - pr * 0.4, pr * 0.1, px, py, pr);
+    pGrad.addColorStop(0, "rgba(56, 152, 236, 0.28)");
+    pGrad.addColorStop(0.65, "rgba(18, 42, 86, 0.18)");
+    pGrad.addColorStop(1, "rgba(5, 10, 22, 0)");
+    ctx.fillStyle = pGrad;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Parallax stars
+    for (const s of stars) {
+      const sx = ((s.x - camera.x * s.depth) % (width + 200) + (width + 200)) % (width + 200) - 100;
+      const sy = ((s.y - camera.y * s.depth) % (height + 200) + (height + 200)) % (height + 200) - 100;
+      ctx.fillStyle = `rgba(220, 238, 255, ${s.alpha})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawStation() {
+    ctx.save();
+    ctx.translate(station.x, station.y);
+    ctx.rotate(station.angle);
+
+    // Docking guide corridor (extends along +X)
+    const guideGrad = ctx.createLinearGradient(74, 0, 260, 0);
+    guideGrad.addColorStop(0, "rgba(56, 229, 141, 0.28)");
+    guideGrad.addColorStop(1, "rgba(56, 229, 141, 0)");
+    ctx.fillStyle = guideGrad;
+    ctx.beginPath();
+    ctx.moveTo(74, -18);
+    ctx.lineTo(260, -48);
+    ctx.lineTo(260, 48);
+    ctx.lineTo(74, 18);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(56, 229, 141, 0.55)";
+    ctx.setLineDash([6, 6]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(74, 0);
+    ctx.lineTo(230, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Solar panels
+    ctx.fillStyle = "#163866";
+    ctx.strokeStyle = "#4cc9f0";
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(-20, -118, 40, 68);
+    ctx.strokeRect(-20, -118, 40, 68);
+    ctx.fillRect(-20, 50, 40, 68);
+    ctx.strokeRect(-20, 50, 40, 68);
+
+    // Solar panel grid lines
+    ctx.strokeStyle = "rgba(76, 201, 240, 0.35)";
+    for (let y = -102; y < -52; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(-20, y);
+      ctx.lineTo(20, y);
+      ctx.stroke();
+    }
+    for (let y = 66; y < 116; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(-20, y);
+      ctx.lineTo(20, y);
+      ctx.stroke();
+    }
+
+    // Truss & main pressurized core
+    ctx.fillStyle = "#8d99ae";
+    ctx.fillRect(-8, -55, 16, 110);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-56, -30, 108, 60, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Accent stripe & cupola
+    ctx.fillStyle = "#0ea5e9";
+    ctx.fillRect(-18, -30, 14, 60);
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.arc(-28, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Docking collar (+X)
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(52, -16, 22, 32);
+    ctx.fillStyle = "#38e58d";
+    ctx.fillRect(71, -13, 5, 26);
+
+    // Blinking strobe beacons
+    const blink = Math.floor(performance.now() / 450) % 2 === 0;
+    ctx.fillStyle = blink ? "#38e58d" : "#155e44";
+    ctx.beginPath();
+    ctx.arc(70, -18, 3.2, 0, Math.PI * 2);
+    ctx.arc(70, 18, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = blink ? "#ff4d6d" : "#5c1a27";
+    ctx.beginPath();
+    ctx.arc(-52, -26, 3, 0, Math.PI * 2);
+    ctx.arc(-52, 26, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawDebris() {
+    for (const d of debris) {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.angle);
+      ctx.fillStyle = "#4b5563";
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      d.verts.forEach((v, i) => {
+        const a = (Math.PI * 2 * i) / d.verts.length;
+        const r = d.radius * v;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawShip() {
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+
+    // Body capsule
+    ctx.fillStyle = "#e2e8f0";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(19, 0);
+    ctx.lineTo(4, -12);
+    ctx.lineTo(-14, -13);
+    ctx.lineTo(-17, -7);
+    ctx.lineTo(-17, 7);
+    ctx.lineTo(-14, 13);
+    ctx.lineTo(4, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cockpit window
+    ctx.fillStyle = "#0ea5e9";
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(2, -5.5);
+    ctx.lineTo(2, 5.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Engine bell
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-20, -5, 4, 10);
+
+    // Docking probe tip
+    ctx.fillStyle = "#ffb703";
+    ctx.fillRect(18, -3, 3, 6);
+
+    ctx.restore();
+
+    // Relative velocity vector indicator from ship
+    const relVx = ship.vx - station.vx;
+    const relVy = ship.vy - station.vy;
+    const relLen = Math.hypot(relVx, relVy);
+    if (relLen > 1.5) {
+      ctx.strokeStyle = "rgba(76, 201, 240, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ship.x, ship.y);
+      ctx.lineTo(ship.x + relVx * 1.1, ship.y + relVy * 1.1);
+      ctx.stroke();
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * a), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawOffscreenIndicator() {
+    const port = getStationDockPort();
+    const sx = port.x - camera.x + width * 0.5;
+    const sy = port.y - camera.y + height * 0.5;
+    if (sx >= 24 && sx <= width - 24 && sy >= 24 && sy <= height - 24) return;
+
+    const ang = Math.atan2(sy - height * 0.5, sx - width * 0.5);
+    const pad = 44;
+    const ix = Math.max(pad, Math.min(width - pad, width * 0.5 + Math.cos(ang) * (width * 0.46)));
+    const iy = Math.max(pad, Math.min(height - pad, height * 0.5 + Math.sin(ang) * (height * 0.44)));
+
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.rotate(ang);
+    ctx.fillStyle = "#38e58d";
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-8, -7);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-8, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    drawBackground();
+
+    if (ship && station) {
+      ctx.save();
+      ctx.translate(width * 0.5 - camera.x, height * 0.5 - camera.y);
+      drawStation();
+      drawDebris();
+      drawParticles();
+      if (gameState !== "failed" || ship.hull > 0) drawShip();
+      ctx.restore();
+
+      if (gameState === "playing") drawOffscreenIndicator();
+    }
+  }
+
+  // Main loop
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Button listeners
+  btnStart.addEventListener("click", () => {
+    ensureAudio();
+    loadSector(0);
+  });
+
+  btnRestart.addEventListener("click", () => {
+    ensureAudio();
+    loadSector(sectorIndex);
+  });
+
+  btnRetry.addEventListener("click", () => {
+    ensureAudio();
+    loadSector(sectorIndex);
+  });
+
+  btnNext.addEventListener("click", () => {
+    ensureAudio();
+    if (sectorIndex < SECTORS.length - 1) {
+      loadSector(sectorIndex + 1);
+    } else {
+      loadSector(0);
+    }
+  });
+
+  btnMute.addEventListener("click", () => {
+    muted = !muted;
+    btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+  });
+})();
