@@ -60,8 +60,9 @@
           </div>
         </div>
         <div class="hud-actions">
+          <button id="btn-pause" title="Pause / Resume [P]">PAUSE [P]</button>
           <button id="btn-mute" title="Toggle Audio">SFX: ON</button>
-          <button id="btn-restart" title="Restart Sector">RESTART [R]</button>
+          <button id="btn-restart" title="Restart Level [R]">RESTART [R]</button>
         </div>
       </div>
 
@@ -93,6 +94,19 @@
           <div><kbd>SPACE</kbd> SAS Dampener</div>
         </div>
         <button id="btn-start" class="primary-btn">LAUNCH MISSION</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="overlay-pause" class="overlay hidden">
+      <div class="modal">
+        <div class="eyebrow">SIMULATION PAUSED</div>
+        <h2>MISSION PAUSED</h2>
+        <p class="subtitle">Press <kbd>P</kbd> or <kbd>ESC</kbd> or click Resume to continue.</p>
+        <div class="btn-row">
+          <button id="btn-resume" class="primary-btn">RESUME</button>
+          <button id="btn-pause-restart" class="secondary-btn">RESTART LEVEL</button>
+        </div>
       </div>
     </div>
 

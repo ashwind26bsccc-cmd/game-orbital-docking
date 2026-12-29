@@ -5,6 +5,7 @@
   // UI elements
   const hud = document.getElementById("hud");
   const overlayTitle = document.getElementById("overlay-title");
+  const overlayPause = document.getElementById("overlay-pause");
   const overlayStatus = document.getElementById("overlay-status");
 
   const hudSector = document.getElementById("hud-sector");
@@ -42,6 +43,9 @@
   const btnNext = document.getElementById("btn-next");
   const btnRetry = document.getElementById("btn-retry");
   const btnRestart = document.getElementById("btn-restart");
+  const btnPause = document.getElementById("btn-pause");
+  const btnResume = document.getElementById("btn-resume");
+  const btnPauseRestart = document.getElementById("btn-pause-restart");
   const btnMute = document.getElementById("btn-mute");
 
   // Two-level progression configuration
@@ -142,8 +146,12 @@
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
     }
-    if (e.code === "KeyR" && (gameState === "playing" || gameState === "failed")) {
+    if (e.code === "KeyR" && (gameState === "playing" || gameState === "paused" || gameState === "failed")) {
+      totalScore = levelStartScore;
       loadSector(sectorIndex);
+    }
+    if ((e.code === "KeyP" || e.code === "Escape") && (gameState === "playing" || gameState === "paused")) {
+      togglePause();
     }
   });
   window.addEventListener("keyup", (e) => {
@@ -151,7 +159,7 @@
   });
 
   // Game state
-  let gameState = "title"; // title, playing, docking_anim, docked, failed
+  let gameState = "title"; // title, playing, paused, docking_anim, docked, failed
   let sectorIndex = 0;
   let ship = null;
   let station = null;
@@ -165,6 +173,7 @@
   let timeRemaining = null;
   let hitCooldown = 0;
   let totalScore = 0;
+  let levelStartScore = 0;
   let levelScore = 0;
   let camera = { x: 0, y: 0 };
 
@@ -246,11 +255,26 @@
     camera.y = (ship.y + station.y) * 0.5;
 
     hudSector.textContent = `${idx + 1} / ${SECTORS.length}`;
+    levelStartScore = totalScore;
     hudScore.textContent = totalScore.toLocaleString();
     overlayTitle.classList.add("hidden");
+    overlayPause.classList.add("hidden");
     overlayStatus.classList.add("hidden");
     hud.classList.remove("hidden");
+    btnPause.textContent = "PAUSE [P]";
     gameState = "playing";
+  }
+
+  function togglePause() {
+    if (gameState === "playing") {
+      gameState = "paused";
+      overlayPause.classList.remove("hidden");
+      btnPause.textContent = "RESUME [P]";
+    } else if (gameState === "paused") {
+      gameState = "playing";
+      overlayPause.classList.add("hidden");
+      btnPause.textContent = "PAUSE [P]";
+    }
   }
 
   function spawnParticle(x, y, vx, vy, color, life, size) {
@@ -1243,11 +1267,29 @@
 
   btnRestart.addEventListener("click", () => {
     ensureAudio();
+    totalScore = levelStartScore;
+    loadSector(sectorIndex);
+  });
+
+  btnPause.addEventListener("click", () => {
+    ensureAudio();
+    togglePause();
+  });
+
+  btnResume.addEventListener("click", () => {
+    ensureAudio();
+    togglePause();
+  });
+
+  btnPauseRestart.addEventListener("click", () => {
+    ensureAudio();
+    totalScore = levelStartScore;
     loadSector(sectorIndex);
   });
 
   btnRetry.addEventListener("click", () => {
     ensureAudio();
+    totalScore = levelStartScore;
     loadSector(sectorIndex);
   });
 
