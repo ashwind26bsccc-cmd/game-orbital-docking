@@ -618,24 +618,57 @@
       dockTimer = Math.max(0, dockTimer - dt * 1.4);
     }
 
-    // Collision with station main hull
-    const sDist = Math.hypot(ship.x - station.x, ship.y - station.y);
-    const minStationDist = ship.radius + station.radius;
-    if (sDist < minStationDist && hitCooldown <= 0) {
-      const impact = Math.hypot(ship.vx - station.vx, ship.vy - station.vy);
-      if (impact > 18) {
-        const dmg = Math.min(100, impact * 0.9);
-        ship.hull -= dmg;
-        playImpact(impact / 25);
-        spawnExplosion((ship.x + station.x) * 0.5, (ship.y + station.y) * 0.5, 16);
+    // Sprite-based oriented-box collision with station structures (consistent across both levels)
+    const cosS = Math.cos(station.angle);
+    const sinS = Math.sin(station.angle);
+    const stationBoxes = [
+      { cx: -2, cy: 0, hw: 54, hh: 30 },   // Main pressurized core
+      { cx: 0, cy: -84, hw: 20, hh: 34 },  // Upper solar wing
+      { cx: 0, cy: 84, hw: 20, hh: 34 },   // Lower solar wing
+    ];
+    if (sectorIndex === 1) {
+      stationBoxes.push({ cx: -22, cy: -71, hw: 13, hh: 11 }); // Upper fuel pod
+      stationBoxes.push({ cx: -22, cy: 71, hw: 13, hh: 11 });  // Lower fuel pod
+    }
+
+    for (const box of stationBoxes) {
+      const dxW = ship.x - station.x;
+      const dyW = ship.y - station.y;
+      const lx = dxW * cosS + dyW * sinS;
+      const ly = -dxW * sinS + dyW * cosS;
+
+      const closestX = Math.max(box.cx - box.hw, Math.min(lx, box.cx + box.hw));
+      const closestY = Math.max(box.cy - box.hh, Math.min(ly, box.cy + box.hh));
+      const distX = lx - closestX;
+      const distY = ly - closestY;
+      const distSq = distX * distX + distY * distY;
+
+      if (distSq < ship.radius * ship.radius) {
+        const d = Math.sqrt(distSq) || 0.001;
+        const pen = ship.radius - d;
+        const lnx = distX / d;
+        const lny = distY / d;
+        // Convert normal back to world space
+        const wnx = lnx * cosS - lny * sinS;
+        const wny = lnx * sinS + lny * cosS;
+
+        // Prevent movement through solid structure
+        ship.x += wnx * (pen + 1);
+        ship.y += wny * (pen + 1);
+
+        const impact = Math.hypot(ship.vx - station.vx, ship.vy - station.vy);
+        if (hitCooldown <= 0) {
+          if (impact > 16) {
+            const dmg = Math.min(100, impact * 0.95);
+            ship.hull -= dmg;
+            playImpact(impact / 24);
+            spawnExplosion(ship.x - wnx * ship.radius, ship.y - wny * ship.radius, 18);
+          }
+          ship.vx = station.vx + wnx * Math.max(12, impact * 0.45);
+          ship.vy = station.vy + wny * Math.max(12, impact * 0.45);
+          hitCooldown = 0.25;
+        }
       }
-      const nx = (ship.x - station.x) / (sDist || 1);
-      const ny = (ship.y - station.y) / (sDist || 1);
-      ship.x = station.x + nx * (minStationDist + 1);
-      ship.y = station.y + ny * (minStationDist + 1);
-      ship.vx = station.vx + nx * Math.max(12, impact * 0.45);
-      ship.vy = station.vy + ny * Math.max(12, impact * 0.45);
-      hitCooldown = 0.25;
     }
 
     // Collision with debris
