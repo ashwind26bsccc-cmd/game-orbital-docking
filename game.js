@@ -583,38 +583,94 @@
 
   // Rendering
   function drawBackground() {
+    const t = performance.now() * 0.001;
+
+    // Deep dark navy & black space backdrop
     const grad = ctx.createRadialGradient(
-      width * 0.65,
-      height * 0.25,
-      60,
+      width * 0.52,
+      height * 0.42,
+      40,
       width * 0.5,
       height * 0.5,
-      Math.max(width, height) * 0.9
+      Math.max(width, height) * 0.92
     );
-    grad.addColorStop(0, "#0b1a33");
-    grad.addColorStop(0.55, "#060b18");
-    grad.addColorStop(1, "#02040a");
+    grad.addColorStop(0, "#0f1c3f");
+    grad.addColorStop(0.45, "#090f24");
+    grad.addColorStop(1, "#020309");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle distant planet arc
+    // Atmospheric purple, blue, and cyan nebula clouds
+    const nebulae = [
+      { x: width * 0.22 - camera.x * 0.02, y: height * 0.28 - camera.y * 0.02, r: 360, c1: "rgba(124, 58, 237, 0.20)", c2: "rgba(56, 189, 248, 0.0)" },
+      { x: width * 0.78 - camera.x * 0.015, y: height * 0.22 - camera.y * 0.015, r: 320, c1: "rgba(34, 211, 238, 0.16)", c2: "rgba(15, 23, 42, 0.0)" },
+      { x: width * 0.62 - camera.x * 0.025, y: height * 0.72 - camera.y * 0.025, r: 400, c1: "rgba(99, 102, 241, 0.18)", c2: "rgba(2, 6, 23, 0.0)" },
+    ];
+    for (const n of nebulae) {
+      const ng = ctx.createRadialGradient(n.x, n.y, 10, n.x, n.y, n.r);
+      ng.addColorStop(0, n.c1);
+      ng.addColorStop(1, n.c2);
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Distant ringed purple-indigo planet (upper-left)
+    const mpx = width * 0.16 - camera.x * 0.04;
+    const mpy = height * 0.24 - camera.y * 0.04;
+    const mpr = Math.min(width, height) * 0.09;
+    ctx.save();
+    ctx.translate(mpx, mpy);
+    ctx.rotate(-0.28);
+    ctx.strokeStyle = "rgba(167, 139, 250, 0.32)";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, mpr * 1.9, mpr * 0.42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    const mpGrad = ctx.createRadialGradient(-mpr * 0.35, -mpr * 0.35, mpr * 0.1, 0, 0, mpr);
+    mpGrad.addColorStop(0, "#818cf8");
+    mpGrad.addColorStop(0.55, "#312e81");
+    mpGrad.addColorStop(1, "#0b0f26");
+    ctx.fillStyle = mpGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, mpr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Large atmospheric blue/cyan planet arc (lower-right)
     const px = width * 0.86 - camera.x * 0.03;
-    const py = height * 0.92 - camera.y * 0.03;
-    const pr = Math.min(width, height) * 0.42;
-    const pGrad = ctx.createRadialGradient(px - pr * 0.3, py - pr * 0.4, pr * 0.1, px, py, pr);
-    pGrad.addColorStop(0, "rgba(56, 152, 236, 0.28)");
-    pGrad.addColorStop(0.65, "rgba(18, 42, 86, 0.18)");
+    const py = height * 0.96 - camera.y * 0.03;
+    const pr = Math.min(width, height) * 0.44;
+    const pGrad = ctx.createRadialGradient(px - pr * 0.35, py - pr * 0.45, pr * 0.1, px, py, pr);
+    pGrad.addColorStop(0, "rgba(34, 211, 238, 0.42)");
+    pGrad.addColorStop(0.45, "rgba(37, 99, 235, 0.30)");
+    pGrad.addColorStop(0.8, "rgba(30, 27, 75, 0.28)");
     pGrad.addColorStop(1, "rgba(5, 10, 22, 0)");
     ctx.fillStyle = pGrad;
     ctx.beginPath();
     ctx.arc(px, py, pr, 0, Math.PI * 2);
     ctx.fill();
 
-    // Parallax stars
-    for (const s of stars) {
+    // Cyan atmospheric horizon rim glow
+    ctx.save();
+    ctx.strokeStyle = "rgba(103, 232, 249, 0.35)";
+    ctx.lineWidth = 4;
+    ctx.shadowColor = "#22d3ee";
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(px, py, pr * 0.72, Math.PI * 1.05, Math.PI * 1.65);
+    ctx.stroke();
+    ctx.restore();
+
+    // Multi-layered twinkling stars
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
       const sx = ((s.x - camera.x * s.depth) % (width + 200) + (width + 200)) % (width + 200) - 100;
       const sy = ((s.y - camera.y * s.depth) % (height + 200) + (height + 200)) % (height + 200) - 100;
-      ctx.fillStyle = `rgba(220, 238, 255, ${s.alpha})`;
+      const twinkle = 0.72 + 0.28 * Math.sin(t * (1.2 + s.depth * 3) + i);
+      const tint = i % 7 === 0 ? "165, 243, 252" : i % 11 === 0 ? "196, 181, 253" : "226, 238, 255";
+      ctx.fillStyle = `rgba(${tint}, ${s.alpha * twinkle})`;
       ctx.beginPath();
       ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
       ctx.fill();
