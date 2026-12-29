@@ -26,6 +26,7 @@
   const chkSpeed = document.getElementById("chk-speed");
   const chkAngle = document.getElementById("chk-angle");
   const dockProgressEl = document.getElementById("dock-progress");
+  const dockFeedbackEl = document.getElementById("dock-feedback");
 
   const badgeFine = document.getElementById("badge-fine");
   const badgeSas = document.getElementById("badge-sas");
@@ -622,6 +623,13 @@
     hudShipAngle.textContent = `${shipDeg}°`;
     hudTargetAngle.textContent = `${targetDeg}°`;
     hudAngle.textContent = `${angleErrDeg.toFixed(1)}°`;
+    if (angleOk) {
+      hudAngle.className = "vel-ok";
+    } else if (angleErrDeg <= cfg.maxAngleDeg * 2.2) {
+      hudAngle.className = "vel-warn";
+    } else {
+      hudAngle.className = "vel-danger";
+    }
     hudFuel.textContent = `${Math.round(ship.fuel)}%`;
     hudHull.textContent = `${Math.round(ship.hull)}%`;
     fuelBar.style.width = `${ship.fuel}%`;
@@ -634,6 +642,23 @@
     chkAngle.textContent = `${angleOk ? "✔" : "●"} ANGLE < ${cfg.maxAngleDeg}°`;
     chkAngle.className = `check-item ${angleOk ? "ok" : angleErrDeg < cfg.maxAngleDeg * 2 ? "warn" : ""}`;
     dockProgressEl.style.width = `${Math.min(100, (dockTimer / DOCK_HOLD_SECONDS) * 100)}%`;
+
+    if (distOk && speedOk && angleOk) {
+      dockFeedbackEl.textContent = "HOLD STEADY — DOCKING LOCK ENGAGED";
+      dockFeedbackEl.className = "dock-feedback ok";
+    } else if (distOk && !speedOk && !angleOk) {
+      dockFeedbackEl.textContent = "TOO FAST & MISALIGNED — BRAKE & ROTATE";
+      dockFeedbackEl.className = "dock-feedback danger";
+    } else if (distOk && !speedOk) {
+      dockFeedbackEl.textContent = "TOO FAST — REDUCE RELATIVE SPEED";
+      dockFeedbackEl.className = "dock-feedback danger";
+    } else if (distOk && !angleOk) {
+      dockFeedbackEl.textContent = "MISALIGNED — MATCH TARGET ANGLE";
+      dockFeedbackEl.className = "dock-feedback warn";
+    } else {
+      dockFeedbackEl.textContent = "APPROACH GREEN DOCKING CORRIDOR";
+      dockFeedbackEl.className = "dock-feedback";
+    }
   }
 
   // Rendering
@@ -981,11 +1006,18 @@
     const angleErrDeg = (Math.abs(wrapAngle(ship.angle - targetAngle)) * 180) / Math.PI;
     const cfg = SECTORS[sectorIndex];
     const aligned = angleErrDeg <= cfg.maxAngleDeg;
+    const minorMisalign = angleErrDeg <= cfg.maxAngleDeg * 2.2;
+    const ringColor = aligned
+      ? "rgba(56, 229, 141, 0.85)"
+      : minorMisalign
+        ? "rgba(255, 183, 3, 0.75)"
+        : "rgba(255, 77, 109, 0.75)";
+    const markerColor = aligned ? "#38e58d" : minorMisalign ? "#ffb703" : "#ff4d6d";
 
     ctx.save();
     ctx.translate(ship.x, ship.y);
-    ctx.strokeStyle = aligned ? "rgba(56, 229, 141, 0.75)" : "rgba(255, 183, 3, 0.5)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 1.6;
     ctx.setLineDash([4, 5]);
     ctx.beginPath();
     ctx.arc(0, 0, 28, 0, Math.PI * 2);
@@ -994,7 +1026,7 @@
 
     // Target docking angle marker on the ring
     ctx.rotate(targetAngle);
-    ctx.fillStyle = aligned ? "#38e58d" : "#ffb703";
+    ctx.fillStyle = markerColor;
     ctx.beginPath();
     ctx.moveTo(33, 0);
     ctx.lineTo(25, -4);

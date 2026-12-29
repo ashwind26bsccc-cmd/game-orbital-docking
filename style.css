@@ -144,6 +144,26 @@ html, body {
   transition: width 0.05s linear;
 }
 
+.dock-feedback {
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.dock-feedback.ok {
+  color: var(--ok);
+}
+
+.dock-feedback.warn {
+  color: var(--warn);
+}
+
+.dock-feedback.danger {
+  color: var(--danger);
+}
+
 .meter-row {
   display: grid;
   grid-template-columns: 38px 1fr 38px;
