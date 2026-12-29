@@ -658,6 +658,13 @@
 
         const impact = Math.hypot(ship.vx - station.vx, ship.vy - station.vy);
         if (hitCooldown <= 0) {
+          if (impact > 42) {
+            ship.hull = 0;
+            playImpact(1.6);
+            spawnExplosion(ship.x - wnx * ship.radius, ship.y - wny * ship.radius, 40);
+            showStatus(false, "UNSAFE DOCKING IMPACT", "High-velocity collision with station structure.");
+            return;
+          }
           if (impact > 16) {
             const dmg = Math.min(100, impact * 0.95);
             ship.hull -= dmg;
@@ -752,6 +759,9 @@
     } else if (distOk && !angleOk) {
       dockFeedbackEl.textContent = "MISALIGNED — MATCH TARGET ANGLE";
       dockFeedbackEl.className = "dock-feedback warn";
+    } else if (dist < 110 && relSpeed > cfg.maxSpeed * 1.4) {
+      dockFeedbackEl.textContent = "WARNING: HIGH APPROACH SPEED — BRAKE NOW";
+      dockFeedbackEl.className = "dock-feedback danger";
     } else {
       dockFeedbackEl.textContent = "APPROACH GREEN DOCKING CORRIDOR";
       dockFeedbackEl.className = "dock-feedback";
