@@ -147,14 +147,16 @@
   });
 
   // Game state
-  let gameState = "title"; // title, playing, docked, failed
+  let gameState = "title"; // title, playing, docking_anim, docked, failed
   let sectorIndex = 0;
   let ship = null;
   let station = null;
   let debris = [];
   let particles = [];
   let dockTimer = 0;
+  let dockAnimTimer = 0;
   const DOCK_HOLD_SECONDS = 1.15;
+  const DOCK_ANIM_SECONDS = 0.85;
   let elapsedTime = 0;
   let hitCooldown = 0;
   let totalScore = 0;
@@ -308,6 +310,40 @@
 
   // Update simulation
   function update(dt) {
+    if (gameState === "docking_anim") {
+      dockAnimTimer += dt;
+      // Smoothly pull ship into docking collar & lock angle
+      const port = getStationDockPort();
+      const targetAngle = wrapAngle(Math.atan2(-port.ny, -port.nx));
+      const targetX = port.x - Math.cos(targetAngle) * ship.noseOffset;
+      const targetY = port.y - Math.sin(targetAngle) * ship.noseOffset;
+      const lerp = Math.min(1, 8 * dt);
+      ship.x += (targetX - ship.x) * lerp;
+      ship.y += (targetY - ship.y) * lerp;
+      ship.angle = wrapAngle(ship.angle + wrapAngle(targetAngle - ship.angle) * lerp);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      if (dockAnimTimer >= DOCK_ANIM_SECONDS) {
+        const cfg = SECTORS[sectorIndex];
+        const isFinalWin = sectorIndex === SECTORS.length - 1;
+        showStatus(
+          true,
+          isFinalWin ? "ALL DOCKINGS COMPLETE" : "HARD DOCK CONFIRMED",
+          isFinalWin
+            ? `Victory! You safely docked with both orbital stations. Final Score: ${totalScore.toLocaleString()}.`
+            : `Successfully docked with ${cfg.name}. Proceed to Level 2.`
+        );
+      }
+      return;
+    }
+
     if (gameState !== "playing") {
       // still fade particles
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -541,14 +577,13 @@
         levelScore = computeLevelScore(relSpeed, angleErrDeg);
         totalScore += levelScore;
         hudScore.textContent = totalScore.toLocaleString();
-        const isFinalWin = sectorIndex === SECTORS.length - 1;
-        showStatus(
-          true,
-          isFinalWin ? "ALL DOCKINGS COMPLETE" : "HARD DOCK CONFIRMED",
-          isFinalWin
-            ? `Victory! You safely docked with both orbital stations. Final Score: ${totalScore.toLocaleString()}.`
-            : `Successfully docked with ${cfg.name}. Proceed to Level 2.`
-        );
+        dockAnimTimer = 0;
+        gameState = "docking_anim";
+        for (let i = 0; i < 24; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 25 + Math.random() * 90;
+          spawnParticle(port.x, port.y, Math.cos(a) * sp, Math.sin(a) * sp, i % 2 === 0 ? "#38e58d" : "#4cc9f0", 0.7, 3);
+        }
       }
     } else {
       dockTimer = Math.max(0, dockTimer - dt * 1.4);
