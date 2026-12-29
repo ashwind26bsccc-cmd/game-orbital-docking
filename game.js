@@ -78,6 +78,8 @@
   let audioCtx = null;
   let muted = false;
   let lastBeepTime = 0;
+  let lastAlertTime = 0;
+  let ambienceGain = null;
 
   function ensureAudio() {
     if (!audioCtx) {
@@ -87,6 +89,34 @@
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
+    if (audioCtx && !ambienceGain) {
+      startAmbience();
+    }
+  }
+
+  function startAmbience() {
+    if (!audioCtx || ambienceGain) return;
+    ambienceGain = audioCtx.createGain();
+    ambienceGain.gain.setValueAtTime(muted ? 0 : 0.025, audioCtx.currentTime);
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(180, audioCtx.currentTime);
+
+    const osc1 = audioCtx.createOscillator();
+    osc1.type = "sine";
+    osc1.frequency.setValueAtTime(55, audioCtx.currentTime);
+
+    const osc2 = audioCtx.createOscillator();
+    osc2.type = "triangle";
+    osc2.frequency.setValueAtTime(82.41, audioCtx.currentTime);
+
+    osc1.connect(filter);
+    osc2.connect(filter);
+    filter.connect(ambienceGain);
+    ambienceGain.connect(audioCtx.destination);
+    osc1.start();
+    osc2.start();
   }
 
   function playTone(freq, duration, type = "sine", gainVal = 0.06, slideTo = null) {
@@ -115,6 +145,13 @@
     playTone(523.25, 0.16, "triangle", 0.09);
     setTimeout(() => playTone(659.25, 0.16, "triangle", 0.09), 110);
     setTimeout(() => playTone(783.99, 0.35, "triangle", 0.1), 220);
+  }
+
+  function playVictory() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((n, i) => {
+      setTimeout(() => playTone(n, 0.32, "triangle", 0.09), i * 110);
+    });
   }
 
   // Resize canvas
@@ -507,6 +544,7 @@
       if (keys.KeyA || keys.ArrowLeft) {
         ship.vAngle -= rotAccel * dt;
         ship.fuel -= 1.2 * thrustScale * dt;
+        if (Math.random() < 0.2) playTone(320, 0.03, "sine", 0.012);
         spawnParticle(
           ship.x + cos * 10 - sin * 12,
           ship.y + sin * 10 + cos * 12,
@@ -520,6 +558,7 @@
       if (keys.KeyD || keys.ArrowRight) {
         ship.vAngle += rotAccel * dt;
         ship.fuel -= 1.2 * thrustScale * dt;
+        if (Math.random() < 0.2) playTone(340, 0.03, "sine", 0.012);
         spawnParticle(
           ship.x + cos * 10 + sin * 12,
           ship.y + sin * 10 - cos * 12,
@@ -626,7 +665,8 @@
         lastBeepTime = performance.now();
       }
       if (dockTimer >= DOCK_HOLD_SECONDS) {
-        playDockSuccess();
+        if (sectorIndex === SECTORS.length - 1) playVictory();
+        else playDockSuccess();
         levelScore = computeLevelScore(relSpeed, angleErrDeg);
         totalScore += levelScore;
         hudScore.textContent = totalScore.toLocaleString();
@@ -786,6 +826,10 @@
     } else if (dist < 110 && relSpeed > cfg.maxSpeed * 1.4) {
       dockFeedbackEl.textContent = "WARNING: HIGH APPROACH SPEED — BRAKE NOW";
       dockFeedbackEl.className = "dock-feedback danger";
+      if (performance.now() - lastAlertTime > 650) {
+        playTone(440, 0.09, "square", 0.03);
+        lastAlertTime = performance.now();
+      }
     } else {
       dockFeedbackEl.textContent = "APPROACH GREEN DOCKING CORRIDOR";
       dockFeedbackEl.className = "dock-feedback";
@@ -1306,5 +1350,8 @@
   btnMute.addEventListener("click", () => {
     muted = !muted;
     btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+    if (ambienceGain && audioCtx) {
+      ambienceGain.gain.setValueAtTime(muted ? 0 : 0.025, audioCtx.currentTime);
+    }
   });
 })();
