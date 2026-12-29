@@ -447,6 +447,20 @@
       playTone(140 + Math.random() * 40, 0.04, "sawtooth", 0.012);
     }
 
+    // Gentle orbital drag & angular damping for smooth, responsive docking control
+    if (!keys.KeyW && !keys.ArrowUp && !keys.KeyS && !keys.ArrowDown && !keys.KeyQ && !keys.KeyE) {
+      const coastDamp = Math.max(0, 1 - 0.12 * dt);
+      ship.vx = station.vx + (ship.vx - station.vx) * coastDamp;
+      ship.vy = station.vy + (ship.vy - station.vy) * coastDamp;
+    }
+    if (!keys.KeyA && !keys.ArrowLeft && !keys.KeyD && !keys.ArrowRight) {
+      ship.vAngle *= Math.max(0, 1 - 1.6 * dt);
+    }
+
+    // Clamp max angular velocity for smooth rotation
+    const maxRot = 2.8;
+    ship.vAngle = Math.max(-maxRot, Math.min(maxRot, ship.vAngle));
+
     // Integrate ship
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
@@ -798,38 +812,112 @@
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
 
-    // Body capsule
-    ctx.fillStyle = "#e2e8f0";
-    ctx.strokeStyle = "#334155";
-    ctx.lineWidth = 1.8;
+    const fineMode = !!(keys.ShiftLeft || keys.ShiftRight);
+    const hasFuel = ship.fuel > 0;
+    const flicker = 0.8 + Math.random() * 0.4;
+
+    // Active main engine flame plume
+    if (hasFuel && (keys.KeyW || keys.ArrowUp)) {
+      const flameLen = (fineMode ? 18 : 34) * flicker;
+      const flameGrad = ctx.createLinearGradient(-20, 0, -20 - flameLen, 0);
+      flameGrad.addColorStop(0, "#ffffff");
+      flameGrad.addColorStop(0.3, fineMode ? "#67e8f9" : "#38bdf8");
+      flameGrad.addColorStop(0.75, fineMode ? "rgba(124, 58, 237, 0.7)" : "rgba(251, 191, 36, 0.75)");
+      flameGrad.addColorStop(1, "rgba(14, 165, 233, 0)");
+      ctx.fillStyle = flameGrad;
+      ctx.beginPath();
+      ctx.moveTo(-20, -6);
+      ctx.lineTo(-20 - flameLen, 0);
+      ctx.lineTo(-20, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Active retro thruster plume
+    if (hasFuel && (keys.KeyS || keys.ArrowDown)) {
+      ctx.fillStyle = "rgba(103, 232, 249, 0.8)";
+      ctx.beginPath();
+      ctx.moveTo(18, -5);
+      ctx.lineTo(18 + 12 * flicker, -8);
+      ctx.lineTo(18, -2);
+      ctx.moveTo(18, 5);
+      ctx.lineTo(18 + 12 * flicker, 8);
+      ctx.lineTo(18, 2);
+      ctx.fill();
+    }
+
+    // Side stabilizer fins & RCS pods
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(19, 0);
-    ctx.lineTo(4, -12);
-    ctx.lineTo(-14, -13);
-    ctx.lineTo(-17, -7);
-    ctx.lineTo(-17, 7);
-    ctx.lineTo(-14, 13);
-    ctx.lineTo(4, 12);
+    ctx.moveTo(-6, -12);
+    ctx.lineTo(-16, -20);
+    ctx.lineTo(-18, -11);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Cockpit window
-    ctx.fillStyle = "#0ea5e9";
     ctx.beginPath();
-    ctx.moveTo(11, 0);
-    ctx.lineTo(2, -5.5);
-    ctx.lineTo(2, 5.5);
+    ctx.moveTo(-6, 12);
+    ctx.lineTo(-16, 20);
+    ctx.lineTo(-18, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Main hull with metallic gradient
+    const hullGrad = ctx.createLinearGradient(0, -14, 0, 14);
+    hullGrad.addColorStop(0, "#f8fafc");
+    hullGrad.addColorStop(0.5, "#cbd5e1");
+    hullGrad.addColorStop(1, "#64748b");
+    ctx.fillStyle = hullGrad;
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(20, 0);
+    ctx.lineTo(6, -11);
+    ctx.lineTo(-13, -13);
+    ctx.lineTo(-18, -8);
+    ctx.lineTo(-18, 8);
+    ctx.lineTo(-13, 13);
+    ctx.lineTo(6, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cyan/purple accent stripe
+    ctx.fillStyle = "#6366f1";
+    ctx.fillRect(-10, -12, 4, 24);
+    ctx.fillStyle = "#22d3ee";
+    ctx.fillRect(-5, -11, 2.5, 22);
+
+    // Glowing cockpit canopy
+    const glassGrad = ctx.createLinearGradient(2, -6, 12, 6);
+    glassGrad.addColorStop(0, "#a5f3fc");
+    glassGrad.addColorStop(0.5, "#0ea5e9");
+    glassGrad.addColorStop(1, "#1e3a8a");
+    ctx.fillStyle = glassGrad;
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.lineTo(2, -6);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(2, 6);
     ctx.closePath();
     ctx.fill();
 
-    // Engine bell
-    ctx.fillStyle = "#475569";
-    ctx.fillRect(-20, -5, 4, 10);
+    // Rear engine bell
+    ctx.fillStyle = "#334155";
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 1;
+    ctx.fillRect(-22, -6, 5, 12);
+    ctx.strokeRect(-22, -6, 5, 12);
 
-    // Docking probe tip
+    // Docking probe collar & glowing tip
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(17, -4, 4, 8);
     ctx.fillStyle = "#ffb703";
-    ctx.fillRect(18, -3, 3, 6);
+    ctx.fillRect(20, -2.5, 3, 5);
 
     ctx.restore();
 
@@ -838,8 +926,8 @@
     const relVy = ship.vy - station.vy;
     const relLen = Math.hypot(relVx, relVy);
     if (relLen > 1.5) {
-      ctx.strokeStyle = "rgba(76, 201, 240, 0.7)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(34, 211, 238, 0.72)";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(ship.x, ship.y);
       ctx.lineTo(ship.x + relVx * 1.1, ship.y + relVy * 1.1);
