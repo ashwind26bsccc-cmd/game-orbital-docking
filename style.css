@@ -68,6 +68,56 @@ html, body {
   gap: 10px;
 }
 
+.timer-banner {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 20px;
+  text-align: center;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.timer-label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.timer-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.timer-banner.warn {
+  border-color: var(--warn);
+}
+
+.timer-banner.warn .timer-value {
+  color: var(--warn);
+}
+
+.timer-banner.danger {
+  border-color: var(--danger);
+  animation: timerPulse 0.7s ease-in-out infinite alternate;
+}
+
+.timer-banner.danger .timer-value {
+  color: var(--danger);
+}
+
+@keyframes timerPulse {
+  from { box-shadow: 0 0 12px rgba(255, 77, 109, 0.35); }
+  to { box-shadow: 0 0 26px rgba(255, 77, 109, 0.8); }
+}
+
 .panel {
   min-width: 220px;
   background: var(--panel-bg);

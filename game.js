@@ -19,6 +19,8 @@
   const hudAngle = document.getElementById("hud-angle");
   const hudFuel = document.getElementById("hud-fuel");
   const hudHull = document.getElementById("hud-hull");
+  const timerBanner = document.getElementById("timer-banner");
+  const hudTimer = document.getElementById("hud-timer");
   const fuelBar = document.getElementById("fuel-bar");
   const hullBar = document.getElementById("hull-bar");
 
@@ -64,6 +66,7 @@
       fuel: 100,
       debrisCount: 6,
       shiftingPort: true,
+      timeLimit: 75,
     },
   ];
 
@@ -159,6 +162,7 @@
   const DOCK_HOLD_SECONDS = 1.15;
   const DOCK_ANIM_SECONDS = 0.85;
   let elapsedTime = 0;
+  let timeRemaining = null;
   let hitCooldown = 0;
   let totalScore = 0;
   let levelScore = 0;
@@ -230,7 +234,14 @@
     particles = [];
     dockTimer = 0;
     elapsedTime = 0;
+    timeRemaining = cfg.timeLimit ?? null;
     hitCooldown = 0;
+    if (timeRemaining !== null) {
+      timerBanner.classList.remove("hidden", "warn", "danger");
+      hudTimer.textContent = `${timeRemaining.toFixed(1)}s`;
+    } else {
+      timerBanner.classList.add("hidden");
+    }
     camera.x = (ship.x + station.x) * 0.5;
     camera.y = (ship.y + station.y) * 0.5;
 
@@ -361,6 +372,18 @@
     if (hitCooldown > 0) hitCooldown -= dt;
 
     const cfg = SECTORS[sectorIndex];
+
+    // Level 2 countdown timer (stops automatically when not in "playing" state)
+    if (timeRemaining !== null) {
+      timeRemaining = Math.max(0, timeRemaining - dt);
+      hudTimer.textContent = `${timeRemaining.toFixed(1)}s`;
+      timerBanner.classList.toggle("warn", timeRemaining <= 20 && timeRemaining > 10);
+      timerBanner.classList.toggle("danger", timeRemaining <= 10);
+      if (timeRemaining <= 0) {
+        showStatus(false, "TIME EXPIRED", "Orbital docking window closed before capture was completed.");
+        return;
+      }
+    }
 
     // Move station & shifting docking platform in Level 2
     station.x += station.vx * dt;
