@@ -41,12 +41,12 @@
   // Two-level progression configuration
   const SECTORS = [
     {
-      name: "LOW ORBIT RELAY",
-      shipOffset: { x: -340, y: 120, angle: -0.35, vx: 6, vy: -2 },
+      name: "ORBITAL TRAINING BAY",
+      shipOffset: { x: -380, y: 140, angle: -0.25, vx: 0, vy: 0 },
       station: { x: 0, y: 0, vx: 0, vy: 0, angle: Math.PI, vAngle: 0 },
-      maxSpeed: 28,
-      maxAngleDeg: 12,
-      dockRange: 26,
+      maxSpeed: 32,
+      maxAngleDeg: 15,
+      dockRange: 30,
       fuel: 100,
       debrisCount: 0,
     },
